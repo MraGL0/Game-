@@ -1,0 +1,107 @@
+[gd_scene format=3 uid="uid://ccjgu0pj1k4cg"]
+
+[ext_resource type="Texture2D" uid="uid://on1rlalp0521" path="res://assets/menu_background.png" id="1_5p8wc"]
+[ext_resource type="Script" uid="uid://bhoupp7o4hwls" path="res://scripts/settings_menu.gd" id="1_f4mfi"]
+[ext_resource type="Script" uid="uid://cgjewjt2m3urr" path="res://scripts/sound_toggle.gd" id="2_6wm04"]
+[ext_resource type="Script" uid="uid://dj3r8vb508c5d" path="res://scripts/menu_button.gd" id="3_f4mfi"]
+
+[sub_resource type="SystemFont" id="SystemFont_r6d6q"]
+
+[node name="Settings_menu" type="Control" unique_id=194108871]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_f4mfi")
+
+[node name="Background" type="TextureRect" parent="." unique_id=869329867]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("1_5p8wc")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Title" type="Label" parent="." unique_id=1978494374]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 30.0
+offset_bottom = 102.0
+grow_horizontal = 2
+theme_override_fonts/font = SubResource("SystemFont_r6d6q")
+theme_override_font_sizes/font_size = 52
+text = "НАСТРОЙКИ"
+horizontal_alignment = 1
+
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=1080235323]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CenterContainer" unique_id=1167914066]
+layout_mode = 2
+theme_override_constants/separation = 20
+alignment = 1
+
+[node name="MusicRow" type="HBoxContainer" parent="CenterContainer/VBoxContainer" unique_id=1002666342]
+layout_mode = 2
+theme_override_constants/separation = 15
+
+[node name="MusicLabel" type="Label" parent="CenterContainer/VBoxContainer/MusicRow" unique_id=2136248010]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+text = "Музыка"
+vertical_alignment = 1
+
+[node name="MusicToggle" type="TextureButton" parent="CenterContainer/VBoxContainer/MusicRow" unique_id=169306111]
+layout_mode = 2
+script = ExtResource("2_6wm04")
+metadata/_custom_type_script = "uid://cgjewjt2m3urr"
+
+[node name="SfxRow" type="HBoxContainer" parent="CenterContainer/VBoxContainer" unique_id=997223388]
+layout_mode = 2
+theme_override_constants/separation = 15
+
+[node name="SfxLabel" type="Label" parent="CenterContainer/VBoxContainer/SfxRow" unique_id=759578981]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+text = "Звуки"
+vertical_alignment = 1
+
+[node name="SfxToggle" type="TextureButton" parent="CenterContainer/VBoxContainer/SfxRow" unique_id=90411763]
+layout_mode = 2
+script = ExtResource("2_6wm04")
+kind = "sfx"
+metadata/_custom_type_script = "uid://cgjewjt2m3urr"
+
+[node name="VolumeRow" type="HBoxContainer" parent="CenterContainer/VBoxContainer" unique_id=777282764]
+layout_mode = 2
+
+[node name="VolumeLable" type="Label" parent="CenterContainer/VBoxContainer/VolumeRow" unique_id=105240734]
+custom_minimum_size = Vector2(175, 0)
+layout_mode = 2
+text = "Громкость"
+vertical_alignment = 1
+
+[node name="VolumeSlider" type="HSlider" parent="CenterContainer/VBoxContainer/VolumeRow" unique_id=452422547]
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+max_value = 1.0
+step = 0.01
+
+[node name="BackButton" type="TextureButton" parent="CenterContainer/VBoxContainer" unique_id=1602513221]
+layout_mode = 2
+script = ExtResource("3_f4mfi")
+label_text = "Назад"
+metadata/_custom_type_script = "uid://dj3r8vb508c5d"
+
+[connection signal="pressed" from="CenterContainer/VBoxContainer/BackButton" to="." method="_on_back"]
