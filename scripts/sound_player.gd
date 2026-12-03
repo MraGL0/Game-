@@ -64,21 +64,29 @@ func _on_music_finished() -> void:
 
 func _save_state() -> void:
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		return
 	f.store_8(1 if music_on else 0)
 	f.store_8(1 if sfx_on else 0)
 
 func _load_state() -> void:
 	if FileAccess.file_exists(SAVE_PATH):
 		var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+		if f == null:
+			return
 		music_on = f.get_8() == 1
 		sfx_on = f.get_8() == 1
 	_load_volume()
 
 func _save_volume() -> void:
 	var f := FileAccess.open(VOLUME_PATH, FileAccess.WRITE)
+	if f == null:
+		return
 	f.store_float(volume)
 
 func _load_volume() -> void:
 	if FileAccess.file_exists(VOLUME_PATH):
 		var f := FileAccess.open(VOLUME_PATH, FileAccess.READ)
+		if f == null:
+			return
 		volume = clampf(f.get_float(), 0.0, 1.0)

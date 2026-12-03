@@ -14,7 +14,7 @@ func _ready() -> void:
 	stretch_mode = TextureButton.STRETCH_SCALE
 	custom_minimum_size = Vector2(40, 40)
 
-	var tex_path := "res://assets/button_smalll.png"
+	var tex_path := "res://assets/button_small.png"
 	if ResourceLoader.exists(tex_path):
 		texture_normal = load(tex_path)
 	else:
@@ -26,16 +26,19 @@ func _ready() -> void:
 	refresh()
 	toggled.connect(_toggle)
 
-func _toggle(pressed: bool) -> void:
+func _toggle(is_on: bool) -> void:
 	SoundPlayer.play_click()
 	if kind == "music":
-		SoundPlayer.set_music_enabled(pressed)
+		SoundPlayer.set_music_enabled(is_on)
 	else:
-		SoundPlayer.set_sfx_enabled(pressed)
+		SoundPlayer.set_sfx_enabled(is_on)
 	refresh()
 
 func refresh() -> void:
 	var enabled := SoundPlayer.music_on if kind == "music" else SoundPlayer.sfx_on
-	button_pressed = enabled
+	set_pressed_no_signal(enabled)
 	if _bg:
 		_bg.color = ON_COLOR if enabled else OFF_COLOR
+	else:
+		# с текстурой цвет фона не виден — затемняем кнопку, когда выключено
+		modulate = Color.WHITE if enabled else Color(0.5, 0.5, 0.5)
