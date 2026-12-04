@@ -33,8 +33,3 @@ func _ready() -> void:
 
 	# звук клика
 	pressed.connect(func(): SoundPlayer.play_click())
-
-
-# Called every frame. 'delta' is the elapsed time since the previous frame.
-func _process(delta: float) -> void:
-	pass

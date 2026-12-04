@@ -11,7 +11,8 @@ func _ready() -> void:
 func _load_record() -> int:
 	if FileAccess.file_exists(RECORD_PATH):
 		var f := FileAccess.open(RECORD_PATH, FileAccess.READ)
-		return f.get_32()
+		if f:
+			return f.get_32()
 	return 0
 
 func _on_play_pressed() -> void:

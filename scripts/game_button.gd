@@ -6,7 +6,7 @@ extends TextureButton
 
 func _ready() -> void:
 	# вид — как у кнопок меню
-	texture_normal = load("res://assets/button_normal.PNG")
+	texture_normal = load("res://assets/button_normal.png")
 	ignore_texture_size = true
 	stretch_mode = TextureButton.STRETCH_SCALE
 	custom_minimum_size = Vector2(200, 50)
@@ -22,8 +22,9 @@ func _ready() -> void:
 	label.label_settings = settings
 	add_child(label)
 
-	# ключевая строка: кнопка живёт на паузе
-	process_mode = Node.PROCESS_MODE_WHEN_PAUSED
+	# кнопка должна работать и во время игры, и на паузе
+	# (WHEN_PAUSED работает только на паузе — поставить паузу было бы нельзя)
+	process_mode = Node.PROCESS_MODE_ALWAYS
 
 	pressed.connect(_on_pressed)
 
