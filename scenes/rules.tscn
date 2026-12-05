@@ -1,16 +1,110 @@
 [gd_scene format=3 uid="uid://c7ehtsjm6lcrg"]
 
-[node name="Control" type="Control" unique_id=1247184172]
+[ext_resource type="Script" uid="uid://cp0wmb57w06ql" path="res://scripts/rules.gd" id="1_1m7fe"]
+[ext_resource type="Texture2D" uid="uid://on1rlalp0521" path="res://assets/menu_background.png" id="1_66h5d"]
+[ext_resource type="Script" uid="uid://dj3r8vb508c5d" path="res://scripts/menu_button.gd" id="2_1m7fe"]
+
+[sub_resource type="SystemFont" id="SystemFont_kpkwe"]
+subpixel_positioning = 0
+
+[node name="Rules" type="Control" unique_id=1247184172]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+script = ExtResource("1_1m7fe")
 
-[node name="Label" type="Label" parent="." unique_id=722794009]
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 23.0
-text = "rule
-"
+[node name="Background" type="TextureRect" parent="." unique_id=606717339]
+modulate = Color(0.58909595, 0.58909553, 0.5890954, 1)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("1_66h5d")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Title" type="Label" parent="." unique_id=1623419310]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 30.0
+offset_bottom = 102.0
+grow_horizontal = 2
+offset_transform_enabled = true
+theme_override_fonts/font = SubResource("SystemFont_kpkwe")
+theme_override_font_sizes/font_size = 52
+text = "ПРАВИЛА"
+horizontal_alignment = 1
+
+[node name="RichTextLabel" type="RichTextLabel" parent="." unique_id=1578734375]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 34.0
+offset_top = 125.0
+offset_right = -39.0
+offset_bottom = -200.0
+grow_horizontal = 2
+grow_vertical = 2
+offset_transform_enabled = true
+bbcode_enabled = true
+text = "[b]ЦЕЛЬ ИГРЫ[/b]
+Набери как можно больше очков! Собирай добычу, расти в длину и добирайся до всё более запутанных уровней.
+
+[b]УПРАВЛЕНИЕ[/b]
+Питон движется постоянно и сам — остановиться нельзя. Клавишами WASD задавай направление:
+• W — вверх
+• A — влево
+• S — вниз
+• D — вправо
+Повороты — только на 90 градусов. Питон начинает игру длиной в 3 клетки в центре поля и ползёт вправо.
+
+[b]ИГРОВОЕ ПОЛЕ[/b]
+Поле имеет размер 20 × 25 клеток. Края карты — не опасность: дополз до края — появись на противоположном, так что «стеной» обмануть питона не выйдет.
+
+На поле разбросаны препятствия:
+• [b]Лужа[/b] — одна опасная клетка.
+• [b]Река[/b] — полоса препятствий от 2 до 7 клеток подряд, горизонтальная или вертикальная.
+• [b]Озеро[/b] — прямоугольник от 2×2 до 4×4 клетки. Иногда пристаёт к концу реки!
+
+Препятствия не появляются рядом с питоном в начале уровня, так что старт всегда безопасен.
+
+[b]ДОБЫЧА[/b]
+Каждая добыча — 1 очко и +1 клетка к длине. Собери всё, что требует уровень, — и вперёд на следующий. Виды добычи:
+• [b]Яблоко[/b] — обычная еда, без сюрпризов. Встречается чаще всего.
+• [b]Батарейка[/b] — ускоряет питона на 50%, пока не соберёшь ещё 3 добычи.
+• [b]Канистра[/b] — на поле выливается новая лужа. Больше трёх за уровень не бывает.
+• [b]Яд[/b] — инвертирует управление: жмёшь W — ползёшь вниз! Снимается обычным яблоком.
+• [b]Бургер[/b] — разом +5 клеток к длине (с лишним весом и живётся труднее).
+• [b]Глаз[/b] — слепота: видишь только ближайшие клетки вокруг головы и добычу. Лечится яблоком.
+[img width=94%]res://assets/rules/prey.png[/img]
+
+[b]УРОВНИ[/b]
+Собрал всю добычу уровня — переход на новый: 3 секунды передышки и новая карта. С каждым уровнем препятствий больше, а добычи нужно больше. Яд, глаз и канистра — случайные гости, а яблоко и карта гарантированы: карта всегда выпадает последней добычей уровня и сама ведёт на следующий.
+
+[b]КОНЕЦ ИГРЫ[/b]
+Игра проиграна, если питон укусил сам себя или врезался в препятствие. Счёт записывается — в главном меню виден твой рекорд. Побей его!"
+
+[node name="BackButton" type="TextureButton" parent="." unique_id=835635318]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.5
+anchor_top = 0.85800004
+anchor_right = 0.5
+anchor_bottom = 0.85800004
+offset_top = 0.33996582
+offset_bottom = 0.33996582
+grow_horizontal = 2
+grow_vertical = 0
+offset_transform_enabled = true
+script = ExtResource("2_1m7fe")
+label_text = "Назад"
+metadata/_custom_type_script = "uid://dj3r8vb508c5d"
+
+[connection signal="pressed" from="BackButton" to="." method="_on_back_pressed"]

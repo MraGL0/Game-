@@ -1,13 +1,25 @@
 class_name SoundToggle
 extends TextureButton
+## Переключатель «вкл/выкл» для музыки или звуков на экране настроек.
+##
+## Что переключать, задаётся свойством [member kind] в инспекторе.
+## Состояние берётся из SoundManager и туда же сохраняется.
+## Выключенный переключатель затемнён (или серый, если картинки кнопки нет).
 
+## Что переключает кнопка: "music" — музыку, "sfx" — звуковые эффекты.
 @export_enum("music", "sfx") var kind: String = "music"
 
+## Цвет заглушки во включённом состоянии (если нет картинки кнопки).
 const ON_COLOR := Color(0.35, 0.7, 0.3)
+## Цвет заглушки в выключенном состоянии.
 const OFF_COLOR := Color(0.45, 0.45, 0.45)
 
+## Цветная заглушка вместо картинки. null, если картинка есть.
 var _bg: ColorRect
 
+
+## Делает кнопку переключателем, ставит картинку (или заглушку),
+## показывает текущее состояние и подписывается на нажатия.
 func _ready() -> void:
 	toggle_mode = true
 	ignore_texture_size = true
@@ -26,16 +38,21 @@ func _ready() -> void:
 	refresh()
 	toggled.connect(_toggle)
 
+
+## Кнопку переключили: передаём новое состояние в SoundManager (он его сохранит).
 func _toggle(is_on: bool) -> void:
-	SoundPlayer.play_click()
+	SoundManager.play_click()
 	if kind == "music":
-		SoundPlayer.set_music_enabled(is_on)
+		SoundManager.set_music_enabled(is_on)
 	else:
-		SoundPlayer.set_sfx_enabled(is_on)
+		SoundManager.set_sfx_enabled(is_on)
 	refresh()
 
+
+## Показывает текущее состояние из SoundManager: нажата ли кнопка и её цвет.
+## set_pressed_no_signal не вызывает сигнал toggled, чтобы не зациклиться.
 func refresh() -> void:
-	var enabled := SoundPlayer.music_on if kind == "music" else SoundPlayer.sfx_on
+	var enabled := SoundManager.music_on if kind == "music" else SoundManager.sfx_on
 	set_pressed_no_signal(enabled)
 	if _bg:
 		_bg.color = ON_COLOR if enabled else OFF_COLOR

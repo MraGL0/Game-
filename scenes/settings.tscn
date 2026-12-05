@@ -17,6 +17,7 @@ grow_vertical = 2
 script = ExtResource("1_f4mfi")
 
 [node name="Background" type="TextureRect" parent="." unique_id=869329867]
+modulate = Color(0.58909595, 0.58909553, 0.5890954, 1)
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

@@ -1,16 +1,192 @@
 [gd_scene format=3 uid="uid://dnlop7hagp5su"]
 
-[node name="Control" type="Control" unique_id=741380087]
+[ext_resource type="Script" path="res://scripts/game/game.gd" id="1_game"]
+[ext_resource type="Texture2D" uid="uid://d1upj8pdumltx" path="res://assets/game_background.png" id="2_bg"]
+[ext_resource type="Script" path="res://scripts/game/board_view.gd" id="3_board"]
+[ext_resource type="Script" uid="uid://dj3r8vb508c5d" path="res://scripts/menu_button.gd" id="4_button"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+content_margin_left = 28.0
+content_margin_top = 24.0
+content_margin_right = 28.0
+content_margin_bottom = 24.0
+bg_color = Color(0.1, 0.12, 0.08, 0.95)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[node name="Game" type="Control"]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+script = ExtResource("1_game")
 
-[node name="Label" type="Label" parent="." unique_id=640988220]
+[node name="Background" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_bg")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="TopBar" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 20.0
+offset_top = 10.0
+offset_right = -20.0
+offset_bottom = 54.0
+grow_horizontal = 2
+theme_override_constants/separation = 18
+
+[node name="ScoreLabel" type="Label" parent="TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Счёт: 0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="LevelLabel" type="Label" parent="TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Уровень 1"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ProgressLabel" type="Label" parent="TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 20
+text = "Добыча: 0/0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PauseButton" type="TextureButton" parent="TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("4_button")
+label_text = "Пауза"
+button_size = Vector2(130, 44)
+font_size = 20
+
+[node name="Board" type="Node2D" parent="."]
+unique_name_in_owner = true
+position = Vector2(20, 64)
+script = ExtResource("3_board")
+
+[node name="Dim" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
 layout_mode = 0
-offset_right = 40.0
-offset_bottom = 23.0
-text = "Game
-"
+offset_left = 20.0
+offset_top = 64.0
+offset_right = 580.0
+offset_bottom = 764.0
+mouse_filter = 2
+color = Color(0, 0, 0, 0.6)
+
+[node name="CenterLabel" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_left = 20.0
+offset_top = 64.0
+offset_right = 580.0
+offset_bottom = 764.0
+theme_override_font_sizes/font_size = 56
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PausePanel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="Box" type="VBoxContainer" parent="PausePanel"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="PauseTitle" type="Label" parent="PausePanel/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 40
+text = "Пауза"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ContinueButton" type="TextureButton" parent="PausePanel/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("4_button")
+label_text = "Продолжить"
+
+[node name="PauseExitButton" type="TextureButton" parent="PausePanel/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("4_button")
+label_text = "Выйти"
+
+[node name="GameOverPanel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="Box" type="VBoxContainer" parent="GameOverPanel"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="GameOverTitle" type="Label" parent="GameOverPanel/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 36
+text = "Игра окончена"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ResultLabel" type="Label" parent="GameOverPanel/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "Счёт: 0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RestartButton" type="TextureButton" parent="GameOverPanel/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("4_button")
+label_text = "Заново"
+
+[node name="GameOverExitButton" type="TextureButton" parent="GameOverPanel/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("4_button")
+label_text = "Выйти"

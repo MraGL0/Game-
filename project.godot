@@ -17,7 +17,8 @@ config/icon="res://icon.svg"
 
 [autoload]
 
-SoundPlayer="*uid://dingxns044lj5"
+SoundManager="*res://scripts/sound_manager.gd"
+Records="*res://scripts/records.gd"
 
 [display]
 
