@@ -22,14 +22,18 @@ const SUITES := [
 ## такой тест выглядел бы пройденным.
 class ErrorCounter:
 	extends Logger
+	## Сколько ошибок записано с момента подключения.
 	var count := 0
 
+	## Godot вызывает этот метод при каждой ошибке. Аргументы не нужны — только считаем.
 	func _log_error(_function: String, _file: String, _line: int, _code: String,
 			_rationale: String, _editor_notify: bool, _error_type: int,
 			_script_backtraces: Array[ScriptBacktrace]) -> void:
 		count += 1
 
 
+## Godot вызывает эту функцию при запуске с --script. Запускает все тесты
+## всех наборов, печатает упавшие и итог, выходит с кодом 0 или 1.
 func _initialize() -> void:
 	await process_frame  # до первого кадра узлы в дереве не получают _ready
 	var errors := ErrorCounter.new()

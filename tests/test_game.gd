@@ -3,6 +3,7 @@ extends "res://tests/test_case.gd"
 ## а время «прокручивается» прямым вызовом _process.
 
 
+## Создаёт игровую сцену и добавляет её в дерево — срабатывает _ready, начинается игра.
 func _make_game() -> Node:
 	var game: Node = load("res://scenes/game.tscn").instantiate()
 	tree.root.add_child(game)

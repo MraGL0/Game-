@@ -12,40 +12,66 @@ extends RefCounted
 ## Для препятствий разных видов действует большее из двух требований.
 ## Река и озеро, соединённые друг с другом, могут касаться.
 
+## Вид препятствия «лужа».
 const PUDDLE := &"puddle"
+## Вид препятствия «река».
 const RIVER := &"river"
+## Вид препятствия «озеро».
 const LAKE := &"lake"
 
 ## Сколько пустых клеток должно быть вокруг препятствия каждого вида.
 const GAP := {PUDDLE: 1, RIVER: 2, LAKE: 3}
+## Наибольший зазор из GAP: дальше этого расстояния соседей при проверке можно не смотреть.
 const MAX_GAP := 3
-const SNAKE_SAFE_RADIUS := 2  # в этом радиусе от змеи препятствий нет
+## В этом радиусе от любой клетки змеи препятствий нет.
+const SNAKE_SAFE_RADIUS := 2
+## Наибольшее число клеток, занятых препятствиями.
 const MAX_CELLS := 160
 
-## Количество объектов: от min до «текущего максимума», который растёт с уровнем.
+## Правила количества луж. Количество выбирается случайно от min до «текущего максимума»:
+## start на первом уровне, +step за каждый следующий, но не больше max.
 const PUDDLE_COUNT := {"min": 5, "max": 30, "start": 5, "step": 5}
+## Правила количества рек (как у PUDDLE_COUNT).
 const RIVER_COUNT := {"min": 1, "max": 7, "start": 1, "step": 1}
+## Правила количества озёр (как у PUDDLE_COUNT).
 const LAKE_COUNT := {"min": 1, "max": 6, "start": 1, "step": 1}
 
+## Самая короткая река, в клетках.
 const RIVER_LENGTH_MIN := 2
+## Самая длинная река, в клетках.
 const RIVER_LENGTH_MAX := 7
+## Наименьшая сторона озера, в клетках.
 const LAKE_SIZE_MIN := 2
+## Наибольшая сторона озера, в клетках.
 const LAKE_SIZE_MAX := 4
+## Шанс, что у реки на конце будет озеро.
 const LAKE_AT_RIVER_END_CHANCE := 0.5
+## Сколько рек может примыкать к одному озеру.
 const MAX_RIVERS_PER_LAKE := 2
 
-const PLACE_ATTEMPTS := 300  # попыток поставить один объект
-const FIELD_ATTEMPTS := 20  # попыток собрать поле, где выполнены все минимумы
+## Сколько случайных мест пробовать для одного объекта, прежде чем сдаться.
+const PLACE_ATTEMPTS := 300
+## Сколько раз пересобирать поле целиком, если не удалось поставить минимум объектов.
+const FIELD_ATTEMPTS := 20
 
-var cells := {}  # Vector2i -> вид препятствия
-## Объекты целиком: {kind, cells, links (индексы соединённых объектов), river_sides (у озера)}.
+## Все клетки препятствий: Vector2i → вид (PUDDLE, RIVER или LAKE).
+## По этому словарю игра проверяет столкновения, а BoardView рисует поле.
+var cells := {}
+## Объекты целиком, в порядке появления. Каждый — словарь:
+## kind — вид; cells — его клетки; links — индексы соединённых объектов (река ↔ озеро);
+## river_sides — у озера стороны, к которым примыкают реки; origin и size — у озера
+## левый верхний угол и размер.
 var objects: Array[Dictionary] = []
 
+## Генератор случайных чисел (общий с игрой, чтобы тесты могли задать seed).
 var _rng: RandomNumberGenerator
-var _owner := {}  # Vector2i -> индекс объекта в objects
+## Клетка → индекс объекта в objects. Нужен, чтобы знать, каким объектам можно касаться.
+var _owner := {}
+## Клетки змеи, вокруг которых нельзя ставить препятствия.
 var _snake_cells: Array[Vector2i] = []
 
 
+## rng — генератор случайных чисел. Без него создаётся свой со случайным seed.
 func _init(rng: RandomNumberGenerator = null) -> void:
 	if rng:
 		_rng = rng
@@ -59,10 +85,12 @@ static func max_count(rule: Dictionary, level: int) -> int:
 	return clampi(rule["start"] + rule["step"] * (level - 1), rule["min"], rule["max"])
 
 
+## Есть ли препятствие в клетке.
 func has_obstacle(cell: Vector2i) -> bool:
 	return cells.has(cell)
 
 
+## Сколько объектов вида kind на поле.
 func count(kind: StringName) -> int:
 	var n := 0
 	for o in objects:
@@ -72,6 +100,8 @@ func count(kind: StringName) -> int:
 
 
 ## Создаёт новое поле для уровня. Препятствия не появятся рядом с клетками змеи.
+## Количество каждого вида выбирается случайно в пределах уровня. Если минимум
+## не удалось поставить, поле пересобирается заново (до FIELD_ATTEMPTS раз).
 func generate(level: int, snake_cells: Array[Vector2i]) -> void:
 	_snake_cells = snake_cells
 	for attempt in FIELD_ATTEMPTS:
@@ -94,18 +124,23 @@ func add_puddle(snake_cells: Array[Vector2i]) -> bool:
 
 # ---------- сборка поля ----------
 
+## Убирает все препятствия.
 func _clear() -> void:
 	cells.clear()
 	objects.clear()
 	_owner.clear()
 
 
+## Поставлено ли хотя бы минимальное количество луж, рек и озёр.
 func _minimums_met() -> bool:
 	return (count(RIVER) >= RIVER_COUNT["min"]
 		and count(LAKE) >= LAKE_COUNT["min"]
 		and count(PUDDLE) >= PUDDLE_COUNT["min"])
 
 
+## Расставляет объекты: сначала реки (часть — вместе с озёрами на концах),
+## потом оставшиеся озёра отдельно, в конце лужи. Крупные объекты идут первыми,
+## пока на поле есть место.
 func _fill(rivers: int, lakes: int, puddles: int) -> void:
 	var lakes_left := lakes
 	for i in rivers:
@@ -144,6 +179,7 @@ func _place_river(new_lake_allowed: bool, budget: int) -> StringName:
 	return RIVER if _place_lone_river(budget) else &""
 
 
+## Отдельная река: случайная длина, горизонтальная или вертикальная. false — места не нашлось.
 func _place_lone_river(budget: int) -> bool:
 	if budget < RIVER_LENGTH_MIN:
 		return false
@@ -157,6 +193,7 @@ func _place_lone_river(budget: int) -> bool:
 	return false
 
 
+## Отдельное озеро с зазором 3 клетки до всего остального. false — места не нашлось.
 func _place_lake(budget: int) -> bool:
 	if budget < LAKE_SIZE_MIN * LAKE_SIZE_MIN:
 		return false
@@ -187,7 +224,8 @@ func _place_lake_with_river(budget: int) -> bool:
 	return false
 
 
-## Вторая река к озеру: только со стороны, соседней с той, где уже есть река.
+## Вторая река к озеру: только со стороны, соседней с той, где уже есть река
+## (не с противоположной и не с той же). false — места не нашлось.
 func _attach_river_to_lake(budget: int) -> bool:
 	if budget < RIVER_LENGTH_MIN:
 		return false
@@ -208,15 +246,19 @@ func _attach_river_to_lake(budget: int) -> bool:
 	return false
 
 
+## Индексы озёр, к которым можно добавить реку: на конце реки уже стоят,
+## но рек у них меньше MAX_RIVERS_PER_LAKE.
 func _lakes_open_for_river() -> Array[int]:
 	var result: Array[int] = []
 	for i in objects.size():
 		var o := objects[i]
-		if o["kind"] == LAKE and o["river_sides"].size() == 1:
+		var rivers: int = o["river_sides"].size()
+		if o["kind"] == LAKE and rivers >= 1 and rivers < MAX_RIVERS_PER_LAKE:
 			result.append(i)
 	return result
 
 
+## Лужа в случайной подходящей клетке. false — места не нашлось.
 func _place_puddle() -> bool:
 	for attempt in PLACE_ATTEMPTS:
 		var puddle: Array[Vector2i] = [_random_cell()]
@@ -252,6 +294,8 @@ func _fits(new_cells: Array[Vector2i], kind: StringName, ignore: Array[int]) -> 
 
 # ---------- фигуры ----------
 
+## Добавляет объект на поле и возвращает его индекс в objects.
+## links — индексы объектов, с которыми он соединён.
 func _add(kind: StringName, new_cells: Array[Vector2i], links: Array[int] = []) -> int:
 	var index := objects.size()
 	var o := {"kind": kind, "cells": new_cells, "links": links.duplicate(), "river_sides": []}
@@ -265,6 +309,7 @@ func _add(kind: StringName, new_cells: Array[Vector2i], links: Array[int] = []) 
 	return index
 
 
+## Клетки прямой линии длиной length от start в направлении dir.
 func _line(start: Vector2i, dir: Vector2i, length: int) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	for i in length:
@@ -296,10 +341,12 @@ func _river_from_side(origin: Vector2i, size: Vector2i, side: Vector2i, length: 
 	return _line(start, side, length)
 
 
+## Случайная клетка поля.
 func _random_cell() -> Vector2i:
 	return Vector2i(_rng.randi_range(0, Grid.WIDTH - 1), _rng.randi_range(0, Grid.HEIGHT - 1))
 
 
+## Случайная длина реки от 2 до 7, но не больше бюджета клеток.
 func _random_river_length(budget: int) -> int:
 	return _rng.randi_range(RIVER_LENGTH_MIN, clampi(budget, RIVER_LENGTH_MIN, RIVER_LENGTH_MAX))
 

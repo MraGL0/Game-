@@ -1,6 +1,7 @@
 extends "res://tests/test_case.gd"
 
 
+## Генератор случайных чисел с заданным seed: результат теста не зависит от случайности.
 func _rng(seed_value: int = 1) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value

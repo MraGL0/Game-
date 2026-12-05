@@ -1,14 +1,18 @@
 extends "res://tests/test_case.gd"
 ## Каждое правило генерации из ТЗ проверяется на множестве случайных полей.
 
+## Сколько уровней проверять. К 7-му уровню все максимумы упираются в потолок.
 const LEVELS := 12
+## Сколько случайных полей генерировать на каждый уровень.
 const SEEDS_PER_LEVEL := 15
 
 
+## Клетки змеи в начале уровня: центр поля, длина 3.
 func _snake() -> Array[Vector2i]:
 	return Snake.new(Grid.center()).cells
 
 
+## Поле для уровня level с заданным seed — каждый запуск тестов проверяет одни и те же поля.
 func _generate(level: int, seed_value: int) -> Field:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -17,6 +21,7 @@ func _generate(level: int, seed_value: int) -> Field:
 	return field
 
 
+## Вызывает check(field, level, описание) для каждого из LEVELS × SEEDS_PER_LEVEL полей.
 func _for_each_field(check: Callable) -> void:
 	for level in range(1, LEVELS + 1):
 		for s in SEEDS_PER_LEVEL:
@@ -120,6 +125,7 @@ func test_canister_puddle_follows_rules() -> void:
 		assert_true(_min_distance([puddle], o["cells"]) > need, "новая лужа слишком близко к %s" % o["kind"])
 
 
+## Наименьшее расстояние между любой клеткой из a и любой клеткой из b.
 func _min_distance(a: Array, b: Array) -> int:
 	var best := 999
 	for x in a:
