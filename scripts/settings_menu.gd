@@ -1,7 +1,6 @@
 extends Control
 
 @onready var _slider: HSlider = $CenterContainer/VBoxContainer/VolumeRow/VolumeSlider
-@onready var _back: SnakeMenuButton = $CenterContainer/VBoxContainer/BackButton
 
 func _ready() -> void:
 	_slider.set_value_no_signal(SoundManager.volume)
