@@ -14,6 +14,11 @@ const HEAD := preload("res://assets/snake_head.png")  # смотрит впра�
 const BODY := preload("res://assets/snake_body.png")  # горизонтальный
 const TAIL := preload("res://assets/snake_tail.png")  # кончик справа
 const CORNER := preload("res://assets/snake_corner.png")  # соединяет верх и правую сторону
+## Все части змеи нарисованы в одном масштабе: 40 пикселей картинки — одна клетка.
+const SPRITE_SCALE := TILE / 40.0
+## Центры входов трубы в картинке угла (в пикселях): верхний вход по x, правый по y.
+## Входы смещены от середины картинки, поэтому угол рисуется со сдвигом.
+const CORNER_OPENINGS := Vector2(11, 20)
 const PREY_TEXTURES := {
 	Prey.APPLE: preload("res://assets/apple.png"),
 	Prey.BATTERY: preload("res://assets/battery.png"),
@@ -61,7 +66,6 @@ func _draw_grid_lines() -> void:
 func _draw_snake() -> void:
 	var cells := snake.cells
 	var n := cells.size()
-	var thin := Vector2(TILE, TILE * BODY.get_height() / float(BODY.get_width()))
 	for i in n:
 		var cell := cells[i]
 		# направления к соседним сегментам с учётом перехода через край
@@ -69,13 +73,13 @@ func _draw_snake() -> void:
 		var to_tail := Grid.delta(cell, cells[i + 1]) if i < n - 1 else Vector2i.ZERO
 		if i == 0:
 			var facing := -to_tail if n > 1 else snake.direction
-			_draw_part(HEAD, cell, Vector2(facing).angle(), Vector2(TILE, TILE))
+			_draw_part(HEAD, cell, Vector2(facing).angle())
 		elif i == n - 1:
-			_draw_part(TAIL, cell, Vector2(-to_head).angle(), thin)
+			_draw_part(TAIL, cell, Vector2(-to_head).angle())
 		elif to_head == -to_tail:
-			_draw_part(BODY, cell, Vector2(to_head).angle(), thin)
+			_draw_part(BODY, cell, Vector2(to_head).angle())
 		else:
-			_draw_part(CORNER, cell, _corner_angle(to_head, to_tail), Vector2(TILE, TILE))
+			_draw_part(CORNER, cell, _corner_angle(to_head, to_tail), -CORNER_OPENINGS * SPRITE_SCALE)
 
 
 ## Поворот спрайта угла, чтобы он соединил стороны a и b.
@@ -91,9 +95,13 @@ func _corner_angle(a: Vector2i, b: Vector2i) -> float:
 	return 0.0
 
 
-func _draw_part(texture: Texture2D, cell: Vector2i, angle: float, size: Vector2) -> void:
+## Рисует часть змеи в клетке, повернув её вокруг центра клетки.
+## offset — левый верхний угол картинки относительно центра (по умолчанию картинка по центру).
+func _draw_part(texture: Texture2D, cell: Vector2i, angle: float, offset: Variant = null) -> void:
+	var size := texture.get_size() * SPRITE_SCALE
+	var top_left: Vector2 = offset if offset != null else -size / 2
 	draw_set_transform(Vector2(cell) * TILE + Vector2(TILE, TILE) / 2, angle)
-	draw_texture_rect(texture, Rect2(-size / 2, size), false)
+	draw_texture_rect(texture, Rect2(top_left, size), false)
 	draw_set_transform(Vector2.ZERO)
 
 
