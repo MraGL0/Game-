@@ -3,6 +3,7 @@ extends RefCounted
 ## запускает tests/run_tests.gd. Проверки копят ошибки, а не останавливают тест.
 
 var failures: Array[String] = []
+var tree: SceneTree  ## дерево сцен — нужно тестам, которые запускают настоящую сцену
 
 
 func assert_true(condition: bool, message: String) -> void:

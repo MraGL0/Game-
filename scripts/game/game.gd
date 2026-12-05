@@ -3,7 +3,6 @@ extends Control
 
 enum State { PLAYING, PAUSED, COUNTDOWN, LEVEL_CHANGE, GAME_OVER }
 
-const STEP_TIME := 0.15  # секунд на один шаг змеи
 const BATTERY_SPEEDUP := 1.5  # батарейка ускоряет на 50%
 const BATTERY_PREY := 3  # ускорение действует, пока не собрано 3 добычи
 const WAIT_SECONDS := 3.0  # отсчёт после паузы и пауза между уровнями
@@ -16,6 +15,10 @@ const KEY_DIRECTIONS := {
 	KEY_S: Vector2i.DOWN,
 	KEY_D: Vector2i.RIGHT,
 }
+
+## Скорость змеи: сколько клеток она проползает за секунду.
+## Меняется в инспекторе: выделить узел Game в сцене game.tscn.
+@export_range(1.0, 20.0, 0.5) var steps_per_second := 5.0
 
 var _rng := RandomNumberGenerator.new()
 var _state := State.PLAYING
@@ -63,7 +66,6 @@ func _ready() -> void:
 func _start_game() -> void:
 	_level = 1
 	_score = 0
-	_battery_left = 0
 	_start_level()
 
 
@@ -77,6 +79,7 @@ func _start_level() -> void:
 	_apple_forced = false
 	_inverted = false
 	_blind = false
+	_battery_left = 0  # эффекты добычи не переходят на следующий уровень
 	_step_timer = 0.0
 	_spawn_prey()
 	_show_overlay("")
@@ -108,7 +111,8 @@ func _process(delta: float) -> void:
 
 
 func _step_time() -> float:
-	return STEP_TIME / BATTERY_SPEEDUP if _battery_left > 0 else STEP_TIME
+	var speed := steps_per_second * (BATTERY_SPEEDUP if _battery_left > 0 else 1.0)
+	return 1.0 / speed
 
 
 func _step() -> void:
