@@ -7,6 +7,8 @@ const SUITES := [
 	"res://tests/test_grid.gd",
 	"res://tests/test_snake.gd",
 	"res://tests/test_records.gd",
+	"res://tests/test_field.gd",
+	"res://tests/test_prey.gd",
 ]
 
 
@@ -14,7 +16,12 @@ func _initialize() -> void:
 	var passed := 0
 	var failed := 0
 	for path in SUITES:
-		var suite: RefCounted = load(path).new()
+		var script: GDScript = load(path)
+		if script == null or not script.can_instantiate():
+			failed += 1
+			print("FAIL %s: набор не загрузился (ошибка в скрипте)" % path.get_file())
+			continue
+		var suite: RefCounted = script.new()
 		for method in suite.get_method_list():
 			var test_name: String = method["name"]
 			if not test_name.begins_with("test_"):
