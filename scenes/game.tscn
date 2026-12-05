@@ -1,16 +1,730 @@
 [gd_scene format=3 uid="uid://dnlop7hagp5su"]
 
-[node name="Control" type="Control" unique_id=741380087]
-layout_mode = 3
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+[sub_resource type="GDScript" id="GDScript_8cj0n"]
+script/source = "# Игровая сцена: поле, змея, добыча, эффекты, уровни, пауза, HUD.
+extends Node2D
 
-[node name="Label" type="Label" parent="." unique_id=640988220]
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 23.0
-text = "Game
+const TILE := 32
+const FIELD_W := 25
+const FIELD_H := 20
+const HUD_H := 40
+const BASE_STEP_TIME := 1.0 / 6.0  # 6 шагов в секунду
+const BATTERY_SPEED := 1.5
+const CANISTER_LIMIT := 3
+
+enum GameState { PLAYING, PAUSED, COUNTDOWN, LEVEL_PAUSE, GAME_OVER }
+
+const ITEM := {
+	\"apple\":    {\"weight\": 70, \"score\": 10},
+	\"battery\":  {\"weight\": 10, \"score\": 5},
+	\"canister\": {\"weight\": 5,  \"score\": 15},
+	\"poison\":   {\"weight\": 6,  \"score\": 0},
+	\"burger\":   {\"weight\": 3,  \"score\": 5},
+	\"eye\":      {\"weight\": 6,  \"score\": 0},
+	\"map\":      {\"weight\": 0,  \"score\": 25},
+}
+
+const OBSTACLE_COLORS := {
+	\"lake\": Color(0.15, 0.35, 0.75),
+	\"river\": Color(0.10, 0.25, 0.60),
+	\"puddle\": Color(0.16, 0.13, 0.07),
+}
+
+# --- состояние ---
+var state: int = GameState.PLAYING
+var snake: Snake
+var obstacles := {}  # Vector2i -> \"lake\"/\"river\"/\"puddle\"
+var item_type := \"\"
+var item_cell := Vector2i(-1, -1)
+var collected := 0
+var required := 10
+var score := 0
+var level := 1
+var inversion := false
+var blind := false
+var force_apple := false
+var battery_charges := 0
+var speed := 1.0
+var canisters_used := 0
+var pending_dir := Vector2i.ZERO  # ZERO = нет накопленного направления
+var step_time := 0.0
+var countdown_t := 0.0
+var last_cd := 0
+var level_pause_t := 0.0
+var note_t := 0.0
+
+# --- узлы ---
+var ground_layer: GroundLayer
+var obstacle_layer: ObstacleLayer
+var veil_layer: VeilLayer
+var item_sprite: Sprite2D
+var apple_sprite: Sprite2D
+var snake_node: Node2D
+var seg_sprites: Array[Sprite2D] = []
+var hud_layer: CanvasLayer
+var progress_label: Label
+var score_label: Label
+var level_label: Label
+var msg_label: Label
+var note_label: Label
+var countdown_label: Label
+var pause_dim: ColorRect
+var pause_panel: Control
+var over_dim: ColorRect
+var over_panel: Control
+var over_score_label: Label
+var over_record_label: Label
+var textures := {}
+
+func _ready() -> void:
+	_make_all_textures()
+	_build_world()
+	_build_ui()
+	_start_game()
+	SoundManager.play_music(\"music_game\")
+
+func _start_game() -> void:
+	level = 1
+	score = 0
+	_start_level()
+
+func _start_level() -> void:
+	required = _roll_required()
+	collected = 0
+	canisters_used = 0
+	inversion = false
+	blind = false
+	force_apple = false
+	battery_charges = 0
+	speed = 1.0
+	pending_dir = Vector2i.ZERO
+	# змея сбрасывается: длина 3, случайная позиция
+	var pos := Vector2i(randi_range(2, FIELD_W - 3), randi_range(0, FIELD_H - 1))
+	snake = Snake.new(FIELD_W, FIELD_H)
+	snake.setup(pos, Vector2i.RIGHT, 3)
+	obstacles = FieldGen.generate(FIELD_W, FIELD_H, snake.cells, level)
+	obstacle_layer.queue_redraw()
+	item_type = \"\"
+	item_cell = Vector2i(-1, -1)
+	_spawn_item()
+	_update_hud()
+	_render_snake()
+	_update_item_sprites()
+	veil_layer.queue_redraw()
+
+func _roll_required() -> int:
+	var lo := 10 + 5 * (level - 1)
+	var hi := mini(15 + 10 * (level - 1), 50)
+	return randi_range(lo, hi)
+
+# ================= основной цикл =================
+
+func _process(delta: float) -> void:
+	match state:
+		GameState.PLAYING:
+			if note_t > 0.0:
+				note_t -= delta
+				if note_t <= 0.0:
+					note_label.visible = false
+			step_time += delta
+			var thr := BASE_STEP_TIME / speed
+			while step_time >= thr and state == GameState.PLAYING:
+				step_time -= thr
+				_do_step()
+		GameState.COUNTDOWN:
+			countdown_t -= delta
+			var n := int(ceil(countdown_t))
+			if n != last_cd and n > 0:
+				last_cd = n
+				countdown_label.text = str(n)
+				SoundManager.play(\"countdown\")
+			if countdown_t <= 0.0:
+				countdown_label.visible = false
+				state = GameState.PLAYING
+				step_time = 0.0
+		GameState.LEVEL_PAUSE:
+			level_pause_t -= delta
+			if level_pause_t <= 0.0:
+				msg_label.visible = false
+				state = GameState.PLAYING
+				step_time = 0.0
+		_:
+			pass  # PAUSED и GAME_OVER: мир заморожен
+
+func _do_step() -> void:
+	if item_cell == Vector2i(-1, -1):
+		_spawn_item()
+		if item_cell == Vector2i(-1, -1):
+			return  # нет места — ждём следующего тика
+	if pending_dir != Vector2i.ZERO:
+		snake.try_set_direction(pending_dir)
+		pending_dir = Vector2i.ZERO
+	var nh := snake.next_head()
+	if obstacles.has(nh):
+		_die()
+		return
+	if snake.will_hit_body(nh):
+		_die()
+		return
+	snake.advance(nh)
+	if item_cell == nh:
+		_collect()
+		if state != GameState.PLAYING:
+			return  # съедена карта — пошёл переход уровня
+	_render_snake()
+	veil_layer.queue_redraw()
+
+# ================= добыча =================
+
+func _spawn_item() -> void:
+	item_type = _roll_item_type()
+	var c: Variant = _pick_item_cell()
+	if c == null:
+		c = _any_free_cell()
+	if c == null:
+		item_cell = Vector2i(-1, -1)  # повтор на следующем тике
+		_update_item_sprites()
+		return
+	item_cell = c
+	_update_item_sprites()
+
+func _roll_item_type() -> String:
+	if force_apple:
+		force_apple = false
+		return \"apple\"
+	if collected >= required:
+		return \"map\"
+	if collected + 1 >= required:
+		return \"apple\"  # предпоследняя добыча — всегда яблоко
+	var pool := {}
+	for k in ITEM:
+		if k == \"map\":
+			continue
+		if k == \"canister\" and canisters_used >= CANISTER_LIMIT:
+			continue
+		pool[k] = ITEM[k][\"weight\"]
+	var total := 0
+	for v in pool.values():
+		total += v
+	var r := randi_range(1, total)
+	for k in pool:
+		r -= pool[k]
+		if r <= 0:
+			return k
+	return \"apple\"
+
+func _pick_item_cell() -> Variant:
+	var reach := FieldGen.reachable(FIELD_W, FIELD_H, obstacles, snake.head())
+	var cands: Array[Vector2i] = []
+	for y in FIELD_H:
+		for x in FIELD_W:
+			var c := Vector2i(x, y)
+			if obstacles.has(c) or snake.occupies(c) or c == item_cell:
+				continue
+			if not reach.has(c):
+				continue
+			if _obstacle_neighbors(c) > 2:  # не в глухом кармане
+				continue
+			cands.append(c)
+	if cands.is_empty():
+		return null
+	return cands.pick_random()
+
+func _obstacle_neighbors(c: Vector2i) -> int:
+	var count := 0
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			if obstacles.has(Vector2i(posmod(c.x + dx, FIELD_W), posmod(c.y + dy, FIELD_H))):
+				count += 1
+	return count
+
+func _any_free_cell() -> Variant:
+	for y in FIELD_H:
+		for x in FIELD_W:
+			var c := Vector2i(x, y)
+			if not obstacles.has(c) and not snake.occupies(c) and c != item_cell:
+				return c
+	return null
+
+func _collect() -> void:
+	var t := item_type
+	score += ITEM[t][\"score\"]
+	collected += 1
+	match t:
+		\"apple\":
+			SoundManager.play(\"eat_apple\")
+			inversion = false
+			blind = false
+		\"map\":
+			SoundManager.play(\"eat_map\")
+		\"poison\", \"eye\":
+			SoundManager.play(\"eat_bad\")
+			force_apple = true
+			if t == \"poison\":
+				inversion = true
+				_show_note(\"Инверсия!\")
+			else:
+				blind = true
+				_show_note(\"Слепота!\")
+		_:
+			SoundManager.play(\"eat_special\")
+	match t:
+		\"battery\":
+			speed = BATTERY_SPEED
+			battery_charges = 3
+			_show_note(\"Ускорение!\")
+		\"burger\":
+			snake.growth += 5
+		\"canister\":
+			canisters_used += 1
+			_spawn_puddle()
+	# батарейка тратится на любой сбор, кроме самой батарейки
+	if battery_charges > 0 and t != \"battery\":
+		battery_charges -= 1
+		if battery_charges == 0:
+			speed = 1.0
+	_update_hud()
+	if t == \"map\":
+		_level_up()
+		return
+	_spawn_item()
+
+func _spawn_puddle() -> void:
+	var cands: Array[Vector2i] = []
+	for y in FIELD_H:
+		for x in FIELD_W:
+			var c := Vector2i(x, y)
+			if obstacles.has(c) or snake.occupies(c) or c == item_cell:
+				continue
+			if _nearest_obstacle_dist(c) < 2:
+				continue
+			cands.append(c)
+	if cands.is_empty():
+		return
+	var start: Vector2i = cands.pick_random()
+	obstacles[start] = \"puddle\"
+	var dirs: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
+	dirs.shuffle()
+	for d in dirs:
+		var n: Vector2i = start + d
+		if n.x < 0 or n.x >= FIELD_W or n.y < 0 or n.y >= FIELD_H:
+			continue
+		if obstacles.has(n) or snake.occupies(n) or n == item_cell:
+			continue
+		if _nearest_obstacle_dist(n) < 2:
+			continue
+		obstacles[n] = \"puddle\"
+		break
+	obstacle_layer.queue_redraw()
+
+func _nearest_obstacle_dist(c: Vector2i) -> int:
+	var best := 999
+	for k in obstacles:
+		best = mini(best, FieldGen._cheb(c, k))
+	return best
+
+# ================= уровни =================
+
+func _level_up() -> void:
+	level += 1
+	SoundManager.play(\"level_up\")
+	_start_level()
+	state = GameState.LEVEL_PAUSE
+	level_pause_t = 3.0
+	msg_label.text = \"Уровень %d!\" % level
+	msg_label.visible = true
+
+# ================= смерть =================
+
+func _die() -> void:
+	state = GameState.GAME_OVER
+	SoundManager.play(\"death\")
+	var is_record := Records.submit(score)
+	over_score_label.text = \"Счёт: %d    Уровень: %d\" % [score, level]
+	if is_record:
+		over_record_label.text = \"Новый рекорд: %d!\" % score
+	elif Records.has_record():
+		over_record_label.text = \"Рекорд: %d\" % Records.get_best()
+	else:
+		over_record_label.text = \"Рекорда пока нет\"
+	over_dim.visible = true
+	over_panel.visible = true
+
+# ================= ввод =================
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	var key: int = event.physical_keycode
+	if state == GameState.PLAYING:
+		if key == KEY_ESCAPE or key == KEY_P:
+			_open_pause()
+			return
+		var d := Vector2i.ZERO
+		match key:
+			KEY_UP, KEY_W:
+				d = Vector2i.UP
+			KEY_DOWN, KEY_S:
+				d = Vector2i.DOWN
+			KEY_LEFT, KEY_A:
+				d = Vector2i.LEFT
+			KEY_RIGHT, KEY_D:
+				d = Vector2i.RIGHT
+		if d != Vector2i.ZERO:
+			if inversion:
+				d = -d
+			pending_dir = d
+
+# ================= пауза =================
+
+func _open_pause() -> void:
+	state = GameState.PAUSED
+	SoundManager.play(\"pause_open\")
+	pause_dim.visible = true
+	pause_panel.visible = true
+
+func _on_resume() -> void:
+	SoundManager.play(\"click\")
+	pause_dim.visible = false
+	pause_panel.visible = false
+	state = GameState.COUNTDOWN
+	countdown_t = 3.0
+	last_cd = 0
+	countdown_label.visible = true
+	step_time = 0.0
+
+func _on_exit_to_menu() -> void:
+	SoundManager.play(\"click\")
+	# рекорд сознательно не сохраняется
+	get_tree().change_scene_to_file(\"res://scenes/menu.tscn\")
+
+func _on_restart() -> void:
+	SoundManager.play(\"click\")
+	get_tree().reload_current_scene()
+
+# ================= рендер =================
+
+func _cell_pos(c: Vector2i) -> Vector2:
+	return Vector2((c.x + 0.5) * TILE, (c.y + 0.5) * TILE)
+
+func _update_item_sprites() -> void:
+	item_sprite.visible = false
+	apple_sprite.visible = false
+	if item_cell == Vector2i(-1, -1):
+		return
+	var pos := _cell_pos(item_cell)
+	if item_type == \"apple\":
+		apple_sprite.texture = textures[\"apple\"]
+		apple_sprite.position = pos
+		apple_sprite.visible = true  # яблоко видно всегда, поверх вуали
+	else:
+		item_sprite.texture = textures[item_type]
+		item_sprite.position = pos
+		item_sprite.visible = true
+
+func _render_snake() -> void:
+	var cs: Array[Vector2i] = snake.cells
+	while seg_sprites.size() < cs.size():
+		var s := Sprite2D.new()
+		s.centered = true
+		snake_node.add_child(s)
+		seg_sprites.append(s)
+	var n := cs.size()
+	for i in seg_sprites.size():
+		var s: Sprite2D = seg_sprites[i]
+		if i >= n:
+			s.visible = false
+			continue
+		s.visible = true
+		s.position = _cell_pos(cs[i])
+		var kind := \"body\"
+		var angle := 0.0
+		var d_prev := Vector2i.ZERO  # от сегмента к предыдущему (к голове)
+		var d_next := Vector2i.ZERO  # от сегмента к следующему (к хвосту)
+		if i > 0 and _is_unit(cs[i] - cs[i - 1]):
+			d_prev = cs[i] - cs[i - 1]
+		if i < n - 1 and _is_unit(cs[i + 1] - cs[i]):
+			d_next = cs[i + 1] - cs[i]
+		if i == 0:
+			kind = \"head\"
+			if d_next != Vector2i.ZERO:
+				angle = _dir_angle(-d_next)
+		elif i == n - 1:
+			kind = \"tail\"
+			if d_prev != Vector2i.ZERO:
+				angle = _dir_angle(d_prev)
+		else:
+			if d_prev != Vector2i.ZERO and d_next != Vector2i.ZERO:
+				if d_prev == -d_next:
+					kind = \"body\"
+					angle = _dir_angle(d_prev)
+				else:
+					kind = \"corner\"
+					angle = _dir_angle(d_prev)
+			# иначе — разрыв через край: рисуем как есть, без поворота
+		s.texture = textures[kind]
+		s.rotation = angle
+		if blind and _outside_vis(cs[i]):
+			s.visible = false  # часть змеи под вуалью невидима
+
+func _is_unit(d: Vector2i) -> bool:
+	return absi(d.x) + absi(d.y) == 1
+
+func _dir_angle(d: Vector2i) -> float:
+	if d == Vector2i.RIGHT:
+		return 0.0
+	if d == Vector2i.DOWN:
+		return PI * 0.5
+	if d == Vector2i.LEFT:
+		return PI
+	if d == Vector2i.UP:
+		return -PI * 0.5
+	return 0.0
+
+func _outside_vis(c: Vector2i) -> bool:
+	var h := snake.head()
+	return absi(c.x - h.x) > 2 or absi(c.y - h.y) > 2
+
+func _update_hud() -> void:
+	progress_label.text = \"%d/%d\" % [collected, required]
+	score_label.text = \"Счёт: %d\" % score
+	level_label.text = \"Ур. %d\" % level
+
+func _show_note(text: String) -> void:
+	note_label.text = text
+	note_label.visible = true
+	note_t = 1.2
+
+# ================= построение сцены =================
+
+func _build_world() -> void:
+	ground_layer = GroundLayer.new()
+	ground_layer.game = self
+	ground_layer.position = Vector2(0, HUD_H)
+	add_child(ground_layer)
+	obstacle_layer = ObstacleLayer.new()
+	obstacle_layer.game = self
+	obstacle_layer.position = Vector2(0, HUD_H)
+	add_child(obstacle_layer)
+	item_sprite = Sprite2D.new()
+	item_sprite.centered = true
+	add_child(item_sprite)  # под вуалью
+	veil_layer = VeilLayer.new()
+	veil_layer.game = self
+	veil_layer.position = Vector2(0, HUD_H)
+	add_child(veil_layer)
+	apple_sprite = Sprite2D.new()
+	apple_sprite.centered = true
+	add_child(apple_sprite)  # поверх вуали
+	snake_node = Node2D.new()
+	add_child(snake_node)
+
+func _build_ui() -> void:
+	hud_layer = CanvasLayer.new()
+	add_child(hud_layer)
+	# полоса HUD
+	var bar := PanelContainer.new()
+	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	bar.custom_minimum_size = Vector2(0, HUD_H)
+	hud_layer.add_child(bar)
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override(\"separation\", 24)
+	bar.add_child(hbox)
+	progress_label = _hud_label(20)
+	score_label = _hud_label(18)
+	level_label = _hud_label(18)
+	hbox.add_child(progress_label)
+	hbox.add_child(score_label)
+	hbox.add_child(level_label)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hbox.add_child(spacer)
+	var pause_btn := Button.new()
+	pause_btn.text = \"||\"
+	pause_btn.focus_mode = Control.FOCUS_NONE
+	pause_btn.pressed.connect(_on_pause_pressed)
+	hbox.add_child(pause_btn)
+	# сообщения
+	msg_label = _center_label(48)
+	note_label = _center_label(32)
+	note_label.offset_top = 120.0  # чуть ниже центра, чтобы не спорил с сообщениями уровней
+	countdown_label = _center_label(72)
+	# пауза
+	pause_dim = ColorRect.new()
+	pause_dim.color = Color(0, 0, 0, 0.55)
+	pause_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pause_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pause_dim.visible = false
+	hud_layer.add_child(pause_dim)
+	pause_panel = _panel([
+		_label(\"Пауза\", 32),
+		_button(\"Продолжить\", _on_resume),
+		_button(\"Выйти в меню\", _on_exit_to_menu),
+	])
+	pause_panel.visible = false
+	hud_layer.add_child(pause_panel)
+	# конец игры
+	over_dim = ColorRect.new()
+	over_dim.color = Color(0, 0, 0, 0.55)
+	over_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	over_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	over_dim.visible = false
+	hud_layer.add_child(over_dim)
+	over_score_label = _label(\"\", 24)
+	over_record_label = _label(\"\", 20)
+	over_panel = _panel([
+		_label(\"Игра окончена\", 36),
+		over_score_label,
+		over_record_label,
+		_button(\"Заново\", _on_restart),
+		_button(\"В меню\", _on_exit_to_menu),
+	])
+	over_panel.visible = false
+	hud_layer.add_child(over_panel)
+
+func _on_pause_pressed() -> void:
+	if state == GameState.PLAYING:
+		_open_pause()
+
+func _hud_label(size: int) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override(\"font_size\", size)
+	return l
+
+func _center_label(size: int) -> Label:
+	var l := Label.new()
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override(\"font_size\", size)
+	l.visible = false
+	hud_layer.add_child(l)
+	return l
+
+func _label(text: String, size: int) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override(\"font_size\", size)
+	return l
+
+func _button(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(220, 40)
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(func():
+		SoundManager.play(\"click\")
+		cb.call())
+	return b
+
+func _panel(children: Array) -> Control:
+	var dim_panel := PanelContainer.new()
+	dim_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim_panel.add_child(center)
+	var inner := PanelContainer.new()
+	center.add_child(inner)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(\"separation\", 12)
+	inner.add_child(box)
+	for ch in children:
+		box.add_child(ch)
+	return dim_panel
+
+func _make_all_textures() -> void:
+	for kind in [\"head\", \"body\", \"tail\", \"corner\", \"apple\", \"battery\", \"canister\", \"poison\", \"burger\", \"eye\", \"map\"]:
+		textures[kind] = _make_tex(kind)
+
+func _make_tex(kind: String) -> Texture2D:
+	var img := Image.create(TILE, TILE, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var green := Color(0.20, 0.70, 0.30)
+	var green_bright := Color(0.28, 0.82, 0.38)
+	match kind:
+		\"body\":
+			img.fill_rect(Rect2i(1, 1, TILE - 2, TILE - 2), green)
+		\"head\":
+			img.fill_rect(Rect2i(1, 1, TILE - 2, TILE - 2), green_bright)
+			img.fill_rect(Rect2i(24, 8, 4, 4), Color.WHITE)   # глаза «носом вправо»
+			img.fill_rect(Rect2i(24, 20, 4, 4), Color.WHITE)
+		\"tail\":
+			img.fill_rect(Rect2i(8, 8, 18, 16), green)
+		\"corner\":
+			img.fill_rect(Rect2i(1, 1, TILE - 2, TILE - 2), green)
+			img.fill_rect(Rect2i(4, 4, 6, 6), Color(0.10, 0.45, 0.15))
+		\"apple\":
+			_fill_circle(img, 16, 17, 9, Color(0.85, 0.15, 0.15))
+			img.fill_rect(Rect2i(15, 4, 3, 4), Color(0.20, 0.60, 0.15))
+		\"battery\":
+			img.fill_rect(Rect2i(10, 6, 12, 20), Color(0.15, 0.35, 0.85))
+			img.fill_rect(Rect2i(13, 3, 6, 4), Color(0.90, 0.80, 0.20))
+		\"canister\":
+			img.fill_rect(Rect2i(8, 8, 16, 18), Color(0.45, 0.30, 0.15))
+			img.fill_rect(Rect2i(12, 4, 8, 5), Color(0.30, 0.20, 0.10))
+		\"poison\":
+			img.fill_rect(Rect2i(10, 8, 12, 18), Color(0.20, 0.75, 0.25))
+			img.fill_rect(Rect2i(13, 3, 6, 6), Color(0.55, 0.10, 0.10))
+		\"burger\":
+			img.fill_rect(Rect2i(6, 8, 20, 7), Color(0.80, 0.55, 0.20))
+			img.fill_rect(Rect2i(6, 15, 20, 4), Color(0.90, 0.85, 0.30))
+			img.fill_rect(Rect2i(6, 19, 20, 6), Color(0.60, 0.35, 0.15))
+		\"eye\":
+			_fill_circle(img, 16, 16, 10, Color(0.92, 0.92, 0.92))
+			_fill_circle(img, 16, 16, 4, Color(0.05, 0.05, 0.10))
+		\"map\":
+			img.fill_rect(Rect2i(5, 5, 22, 22), Color(0.90, 0.80, 0.35))
+			img.fill_rect(Rect2i(8, 8, 16, 2), Color(0.35, 0.25, 0.10))
+			img.fill_rect(Rect2i(8, 13, 16, 2), Color(0.35, 0.25, 0.10))
+			img.fill_rect(Rect2i(8, 18, 12, 2), Color(0.35, 0.25, 0.10))
+	return ImageTexture.create_from_image(img)
+
+func _fill_circle(img: Image, cx: int, cy: int, r: int, col: Color) -> void:
+	for y in range(cy - r, cy + r + 1):
+		for x in range(cx - r, cx + r + 1):
+			if x < 0 or x >= TILE or y < 0 or y >= TILE:
+				continue
+			var dx := x - cx
+			var dy := y - cy
+			if dx * dx + dy * dy <= r * r:
+				img.set_pixel(x, y, col)
+
+# ================= внутренние слои отрисовки =================
+
+class GroundLayer:
+	extends Node2D
+	var game: Node
+
+	func _draw() -> void:
+		for y in game.FIELD_H:
+			for x in game.FIELD_W:
+				var col := Color(0.09, 0.16, 0.09) if (x + y) % 2 == 0 else Color(0.11, 0.19, 0.11)
+				draw_rect(Rect2(Vector2(x, y) * game.TILE, Vector2(game.TILE, game.TILE)), col)
+
+class ObstacleLayer:
+	extends Node2D
+	var game: Node
+
+	func _draw() -> void:
+		for c in game.obstacles:
+			var col: Color = game.OBSTACLE_COLORS[game.obstacles[c]]
+			draw_rect(Rect2(Vector2(c) * game.TILE + Vector2(2, 2), Vector2(game.TILE - 4, game.TILE - 4)), col)
+
+class VeilLayer:
+	extends Node2D
+	var game: Node
+
+	func _draw() -> void:
+		if not game.blind:
+			return
+		var t: int = game.TILE
+		var head: Vector2i = game.snake.head()
+		var hp := Vector2i(maxi(head.x - 2, 0), maxi(head.y - 2, 0))
+		var hs := Vector2i(mini(head.x + 2, game.FIELD_W - 1) - hp.x + 1, mini(head.y + 2, game.FIELD_H - 1))
 "
+
+[node name="game" type="Node2D" unique_id=1000953607]
+script = SubResource("GDScript_8cj0n")
